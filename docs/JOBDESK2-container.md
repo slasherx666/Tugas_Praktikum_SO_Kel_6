@@ -32,3 +32,20 @@
 | T10 | Integrasi | Monitoring disk/layanan menentukan backup dilanjutkan atau ditolak | backup ditolak saat kondisi gagal | belum diuji (menunggu modul Jobdesk 1) | - | - |
 
 ## Cara menjalankan uji
+    docker compose up -d
+    ./tests/test_container.sh
+
+Hasil aktual tersimpan di `evidence/hasil_uji_*.log`.
+
+## Cleanup dan rollback
+
+- `docker compose down` menghentikan container, data volume tetap ada.
+- `docker compose down -v` menghapus juga volume (data backup hilang).
+- `docker image rm sysguard-backup:1.0` menghapus image.
+
+## Keterbatasan
+
+- Uji integrasi dengan modul monitoring disk/layanan menunggu penggabungan pekerjaan Jobdesk 1.
+- Container tidak membuka port; akses SSH/SFTP ditangani Jobdesk 4.
+- Log container memakai zona waktu UTC (selisih 7 jam dari WIB).
+- Backup dijalankan manual lewat `docker exec`, belum terjadwal otomatis.
