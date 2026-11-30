@@ -1,118 +1,243 @@
-# Tugas Praktikum SO Kelompok 6: Otomasi Backup E-Commerce
+# Sistem Backup dan Monitoring Layanan Berbasis Linux Container
 
-## 1. Use Case dan Tujuan
-**Use case:** Data aset e-commerce, seperti rekap pesanan dan file pendukung toko online, perlu dicadangkan untuk mengurangi risiko kehilangan data akibat kesalahan penghapusan atau kerusakan file.
+## 1. Deskripsi Proyek
+Proyek ini merupakan sistem backup dan monitoring layanan berbasis Linux Container untuk membantu pencadangan data serta pemeriksaan kondisi sistem sebelum backup dilakukan.
 
-**Tujuan otomasi:** Membuat proses backup lebih mudah menggunakan shell script yang mengarsipkan folder sumber menjadi file .tar.gz, memberikan nama file berdasarkan waktu pembuatan, dan mencatat aktivitas backup ke dalam log.
+Sistem terdiri dari dua fungsi utama, yaitu backup dan restore untuk mengelola pencadangan serta pemulihan data, dan monitoring untuk memeriksa kapasitas disk serta status layanan sebelum proses backup dijalankan.
 
-## 2. Struktur Repository
-| Path | Fungsi |
-|---|---|
-| `backup_folder/` | Folder penyimpanan arsip backup |
-| `dummy_assets/rekap_pesanan/` | Folder data dummy untuk pengujian |
-| `README.md` | Dokumentasi penggunaan dan pengujian |
-| `backup_activity.log` | Log file pencatatan aktivitas dan kesalahan |
-| `backup_ecommerce.sh` | Script utama untuk melakukan backup |
+## 2. Fitur Sistem
+- Backup folder sumber ke arsip `tar.gz`.
+- Restore data dari arsip backup.
+- Verifikasi Checksum SHA-256 sebelum restore.
+- Monitoring kapasitas disk dan status layanan.
+- Logging aktivitas dan kesalahan.
+- Penyimpanan arsip dan log menggunakan Docker named volume.
+- Penggunaan bind mount read-only untuk melindungi data sumber.
+- Pembatasan resource countainer (CPU 0.5, memori 256 MB, dan 100 proses). 
 
-## 3. Cara Menjalankan
-**Persyaratan**
-- Linux atau lingkungan yang mendukung Bash.
-- Perintah tar tersedia.
-- Memiliki izin membaca folder sumber dan menulis ke folder tujuan.
+## 3. Persyaratan
+Sebelum menjalankan proyek, pastikan perangkat telah memiliki:
+- Linux.
+- Docker Engine.
+- Docke Compose.
+- Git.
 
-**Langkah-langkah**
-1. Buka terminal pada direktori repository yang berisi file backup_ecommerce.sh.
-2. Berikan izin eksekusi agar script dapat dijalankan dengan perintah berikut:
-```bash
-chmod +x backup_ecommerce.sh
-```
-3. Siapkan folder sumber berisi data yang akan di-backup dan folder tujuan untuk menyimpan hasil backup:
-```bash
-mkdir -p dummy_assets/rekap_pesanan
-mkdir -p backup_folder
-```
-Untuk pengujian, tambahkan satu file data dummy ke folder sumber:
-```bash
-echo "Data pesanan dummy" > dummy_assets/rekap_pesanan/pesanan.txt
-```
-4. Jalankan script dengan memasukkan lokasi folder sumber dan folder tujuan:
-```bash
-./backup_ecommerce.sh dummy_assets/rekap_pesanan backup_folder
-```
-Pada perintah tersebut, **dummy_assets/rekap_pesanan** merupakan parameter pertama, yaitu folder yang datanya akan dicadangkan. Sementara itu, **backup_folder** merupakan parameter kedua, yaitu folder tempat menyimpan hasil backup.
+## 4. Struktur Direktori
 
-5. Periksa hasil backup dengan melihat isi folder tujuan:
-```bash
-ls -lh backup_folder/
-```
-Jika proses berhasil, akan muncul file arsip dengan format **.tar.gz.** Nama file dilengkapi timestamp agar setiap hasil backup dapat dibedakan berdasarkan waktu pembuatannya.
-
-6. Periksa log aktivitas untuk mengetahui informasi proses backup, termasuk pesan keberhasilan atau kesalahan:
-```bash
-cat backup_activity.log
+```text
+Tugas_Praktikum_SO_Kel_6/
+├── backup_folder/
+├── docs/
+│   └── JOBDESK2-container.md
+├── dummy_assets/
+│   └── rekap_pesanan/
+├── evidence/
+│   ├── 01_build.log
+│   ├── 02_run.log
+│   ├── 04_monitoring.log
+│   └── hasil_uji_final.log
+├── tests/
+│   └── test_container.sh
+├── Dockerfile
+├── docker-compose.yml
+├── backup_ecommerce.sh
+└── README.md
 ```
 
-## 4. Exit Status
+## 5. Instalasi dan Konfigurasi
+### 5.1 Clone Repository
+```bash
+git clone https://github.com/slasherx666/Tugas_Praktikum_SO_Kel_6.git
+cd Tugas_Praktikum_SO_Kel_6
+```
+
+### 5.2 Build dan Menjalankan Container
+Jalankan perintah berikut untuk membangun image dan menjalankan container menggunakan Docker Compose.
+```bash
+docker compose up -d --build
+```
+
+Periksa status container:
+```bash
+docker compose ps
+```
+Container yang digunakan bernama `sysguard-backup` dengan image `sysguard-backup:1.0`.
+
+### 5.3 Konfigurasi Penyimpanan
+
+Sistem menggunakan Docker volume untuk menyimpan arsip backup dan log agar tetap tersedia meskipun container dihentikan atau dibuat ulang.
+
+Folder sumber dipasang menggunakan bind mount read-only sehingga container hanya dapat membaca data sumber tanpa mengubah isinya.
+
+## 6. Cara Menjalankan Backup dan Restore
+### 6.1 Backup
+Backup dijalankan melalui script di dalam container dengan mode `backup`.
+```bash
+docker exec sysguard-backup /opt/sysguard/backup_ecommerce.sh backup /data/source /data/backup
+```
+Sistem akan melakukan pemeriksaan kapasitas disk dan status layanan terlebih dahulu. Jika kondisi memenuhi persyaratan, data sumber akan dikompresi menjadi arsip `.tar.gz` dan checksum SHA-256 akan dibuat.
+
+### 6.2 Restore
+Restore dilakukan menggunakan arsip terbaru ke direktoru /tmp/restore:
+```bash
+docker exec sysguard-backup sh -c 'ARCHIVE=$(ls -t /data/backup/*.tar.gz | head -1); /opt/sysguard/backup_ecommerce.sh restore "$ARCHIVE" /tmp/restore'
+```
+Restore akan memeriksa checksum apabila file checksum tersedia. Jika checksum tidak sesuai, proses restore dihentikan.
+
+Periksa hasil pemulihan:
+```bash
+docker exec sysguard-backup ls -lah /tmp/restore
+```
+
+## 7. Verifikasi dan Pengujian
+Verifikasi dilakukan untuk memastikan container, proses backup, dan penyimpanan berjalan sesuai konfigurasi.
+### 7.1 Memeriksa Container 
+```bash
+docker compose ps
+docker inspect sysguard-backup
+```
+
+### 7.2 Memeriksa Hasil Backup 
+```bash
+docker exec sysguard-backup ls -lah /data/backup
+```
+Periksa arsip yang dapat dibaca:
+```bash
+docker exec sysguard-backup sh -c 'tar -tzf "$(ls -t /data/backup/*.tar.gz | head -1)"'
+```
+
+### 7.3 Memeriksa Log
+Memeriksa log aktivitas backup:
+```bash
+docker exec sysguard-backup cat /data/logs/backup_activity.log
+```
+Log container:
+```bash
+docker logs sysguard-backup
+```
+
+### 7.4 Menjalankan Script Pengujian
+Pastikan container sudah berjalan, kemudian jalankanscript pengujian:
+```bash
+chmod +x tests/test_container.sh
+./tests/test_container.sh
+```
+Script pengujian akan memeriksa backup normal, validasi input, akses read-only, pembacaan arsip, persistensi volume, resource limit, serta statistik container. 
+
+Hasil pengujian akan disimpan di folder `evidence/.`
+
+### 7.5 Hasil Pengujian
+Berdasarkan pengujian yang telah dilakukan:
+- Backup normal berhasil menghasilkan arsip.
+- Validasi folder sumber dan jumlah argumen berjalan sesuai kondisi.
+- Penulisan pada bind mount read-only berhasil ditolak.
+- Arsip backup dapat dibaca
+- Arsip tetap tersedia setelah container dihentikan dan dijalankan kembali.
+- Pembatasan resource container berhasil diterapkan.
+- Statistik kontainer dan log aktivitas dapat diperiksa.
+
+Bukti pengujian tersedia pada folder `evidence/` dan dokumentasi tambahan pada `docs/JOBDESK2-container.md.`
+
+## 8. Cleanup
+Untuk menghentikan dan menghapus container serta network yang dibuat oleh Docker Compose:
+```bash
+docker compose down
+```
+
+Perintah tersebut tidak menghapus named volume, sehingga arsip backup dan log masih tersimpan dan dapat digunakan kembali ketika container dijalankan kembali.
+
+Jika ingin menghapus seluruh resource termasuk named volume:
+Log container:
+```bash
+docker compose down -v
+```
+**Perhatian:** Perintah `docker compose down -v` akan menghapus data backup dan log yang tersimpan dalam named volume. Pastikan arsip yang masih diperlukan telah disalin atau tidak lagi dibutuhkan sebelum menjalankan perintah tersebut.
+
+
+## 8. Rollback dan Pemulihan Data
+Rollback dilakukan dengan memulihkan data dari arsip backup yang tersedia.
+
+Langkah-langkah pemulihan:
+1. Periksa arsip backup yang tersedia.
+2. Pilih arsip yang akan dipulihkan.
+3. Jalankan proses restore menggunakan script.
+4. Pastikan checksum SHA-256 sesuai.
+5. Periksa hasil pemulihan pada direktori tujuan.
+
+Contoh memulihkan arsip terbaru:
+```bash
+docker exec sysguard-backup sh -c 'ARCHIVE=$(ls -t /data/backup/*.tar.gz | head -1); /opt/sysguard/backup_ecommerce.sh restore "$ARCHIVE" /tmp/restore'
+```
+
+Periksa data hasil restore:
+```bash
+docker exec sysguard-backup ls -lah /tmp/restore
+```
+
+Data hasil pemulihan ditempatkan pada direktori tujuan yang ditentukan. Sebelum mengganti data pada lokasi asli, pastikan hasil pemulihan sudah diperiksa agar tidak terjadi kehilangan data.
+
+## 9. Rollback dan Pemulihan Data
+
+Rollback dilakukan apabila data perlu dikembalikan menggunakan arsip backup yang tersedia.
+
+Langkah-langkah pemulihan:
+
+1. Periksa arsip backup yang tersedia.
+2. Pilih arsip yang akan digunakan.
+3. Jalankan proses restore.
+4. Pastikan checksum SHA-256 sesuai.
+5. Periksa data hasil pemulihan.
+
+Contoh pemulihan arsip terbaru:
+
+```bash
+docker exec sysguard-backup sh -c 'ARCHIVE=$(ls -t /data/backup/*.tar.gz | head -1); /opt/sysguard/backup_ecommerce.sh restore "$ARCHIVE" /tmp/restore'
+```
+
+Periksa hasil restore:
+
+```bash
+docker exec sysguard-backup ls -lah /tmp/restore
+```
+
+Data hasil pemulihan ditempatkan pada direktori tujuan yang ditentukan. Sebelum mengganti data pada lokasi asli, pastikan hasil pemulihan sudah diperiksa agar tidak terjadi kehilangan data.
+
+## 10. Exit Code
+
 | Kode | Keterangan |
 |---|---|
-| 0 | Backup berhasil |
-| 1 | Jumlah parameter tidak sesuai |
-| 2 | Folder sumber tidak ditemukan |
+| 0 | Proses berhasil |
+| 1 | Jumlah parameter atau mode tidak sesuai |
+| 2 | Folder sumber atau arsip tidak ditemukan |
 | 3 | Gagal membuat folder tujuan |
 | 4 | Tidak memiliki izin menulis ke folder tujuan |
-| 5 | Proses pembuatan arsip gagal |
+| 5 | Proses backup atau ekstraksi gagal |
+| 6 | Penggunaan disk melebihi batas |
+| 7 | Layanan yang dibutuhkan tidak aktif atau tidak terdeteksi |
+| 8 | Verifikasi checksum gagal |
+| 9 | Verifikasi hasil restore gagal |
 
-Kode exit digunakan untuk mengetahui hasil eksekusi script. Kode dapat diperiksa menggunakan echo $? segera setelah script selesai dijalankan.
+Exit code digunakan untuk mengetahui hasil eksekusi script. Kode dapat diperiksa menggunakan perintah:
+```bash
+echo $?
+```
 
-## 5. Cara Verifikasi
+## 11. Keamanan dan Keterbatasan
 
-Verifikasi dilakukan dengan cara memeriksa isi arsip menggunakan perintah tar -tzf dan melihat log aktivitas pada file backup_activity.log. Hasil pemeriksaan menunjukkan bahwa arsip dapat dibaca dan berisi folder resi/, folder rekap_pesanan/, serta file rekap_pesanan/oktober.csv. Log mencatat bahwa file backup berhasil disimpan, tetapi terdapat pesan kesalahan karena folder sumber dari folder_ngasal tidak ditemukan. Pemeriksaan checksum belum dilakukan karena belum tersedia nilai checksum pembanding. 
+### Keamanan
+- Container berjalan menggunakan user non-root.
+- Folder sumber dipasang dalam mode read-only.
+- Container tidak menggunakan privileged mode.
+- Docker socket tidak dipasang ke dalam container.
+- Penggunaan CPU, memori, dan jumlah proses dibatasi.
 
-## 6. Cleanup dan Rollback
-### Cleanup 
-Cleanup dilakukan untuk menghapus direktori dan file sementara yang digunakan selama proses pengujian agar tidak meninggalkan file yang tidak diperlukan di dalam repository.
+### Keterbatasan
+- Backup masih dijalankan secara manual dan belum menggunakan penjadwalan otomatis.
+- Container tidak membuka port untuk akses SSH/SFTP.
+- Log container menggunakan zona waktu UTC.
+- Pengujian dilakukan berdasarkan skenario dan lingkungan yang telah ditentukan.
 
-Langkah-langkah cleanup:
-1. Menghapus direktori pengujian menggunakan perintah `rm -r test_cleanup`.
-2. Memastikan direktori sudah terhapus menggunakan perintah `ls -ld test_cleanup`.
-3. Memeriksa kondisi repository menggunakan perintah `git status`.
-
-**Hasil pengujian:** Direktori `test_cleanup` berhasil dihapus. Perintah `ls` menampilkan pesan bahwa direktori tidak ditemukan, sedangkan `git status` menunjukkan `nothing to commit, working tree clean`. Hal ini menunjukkan bahwa file pengujian telah dibersihkan dan tidak ada perubahan lokal yang tertinggal di repository.
-
-### Rollback
-Rollback diuji untuk memastikan data dapat dipulihkan dari arsip backup ketika file sumber mengalami perubahan.
-
-Langkah-langkah pengujian:
-1. Membuat file sumber `pesanan.txt` yang berisi `Data sebelum perubahan`.
-2. Membuat arsip backup bernama `rollback_test.tar.gz`.
-3. Mengubah isi file sumber menjadi `Data setelah perubahan`.
-4. Memulihkan data dari arsip backup ke direktori `restore` menggunakan perintah `tar -xzf test_cleanup/backup/rollback_test.tar.gz -C test_cleanup/restore`.
-5. Memeriksa isi file hasil pemulihan menggunakan perintah `cat` dan memverifikasi isinya menggunakan `grep -Fx`.
-
-**Hasil pengujian:** Proses pemulihan berhasil mengembalikan isi file pada direktori `restore` menjadi `Data sebelum perubahan`. Perintah verifikasi menghasilkan *exit code* `0`, yang menandakan bahwa teks yang dicari ditemukan. Sementara itu, file sumber tetap berisi `Data setelah perubahan`, sehingga dapat dipastikan bahwa pemulihan dilakukan ke direktori terpisah dan tidak menimpa file sumber.
-
-## 7. Test Case dan Hasil Aktual
-| No | Skenario | Perintah | Hasil yang diharapkan | Hasil aktual | Interpretasi |
-|---|---|---|---|---|---|
-| 1 | Sukses | ./backup_ecommerce.sh dummy_assets/rekap_pesanan backup_folder | exit 0, arsip .tar.gz terbentuk, log SUCCESS | Exit 0. Log: [INFO] Folder tujuan 'backup_folder' belum ada, membuat folder baru..., [INFO] Memulai proses backup ..., [SUCCESS] Backup berhasil disimpan di 'backup_folder/backup_assets_20261027_212248.tar.gz'. Arsip terbentuk (165 byte) dan tar -tzf menampilkan ./ dan ./oktober.csv. | Backup berhasil. Folder tujuan dibuat otomatis, nama arsip memuat timestamp, dan isi arsip sesuai folder sumber. |
-| 2 | Gagal: sumber tidak ada | ./backup_ecommerce.sh folder_ngasal backup_folder | exit 2, pesan error di log, tidak ada arsip baru | Exit 2. Log: [ERROR] Folder sumber 'folder_ngasal' tidak ditemukan! | Validasi parameter pertama bekerja. Script berhenti sebelum membuat arsip dan kegagalan tercatat di log. |
-| 3 | Gagal: argumen kosong | ./backup_ecommerce.sh | 	exit 1, pesan cara pakai di log | Exit 1. Log: [ERROR] Jumlah parameter tidak sesuai. Cara pakai: ./backup_ecommerce.sh <folder_sumber> <folder_tujuan> | Validasi jumlah parameter bekerja dan memberi petunjuk penggunaan yang jelas kepada pengguna. |
-
-## 8. Batasan
-- Belum ada fitur verifikasi checksum otomatis untuk memastikan integritas file backup.
-- Belum ada fitur pemulihan (restore) otomatis untuk mengembalikan data dari arsip backup.
-- Script hanya dapat melakukan backup terhadap folder sumber yang tersedia. Jika folder sumber tidak ditemukan, maka proses backup akan dihentikan dan pesan kesalahan dicatat ke log.
-
-## 9. Kontribusi Anggota
-| *Nama* | *NIM* | *Kontribusi* |
-| ----- | ----- | ----- |
-| Marsha Indriani | 2510501049 | Merancang skenario uji coba (1 berhasil, 2 gagal) dan Menyusun dokumentasi teknis README.md |
-| Indah Aura Nathania | 2510501058 | Menyusun dokumentasi teknis README.md dan mempublikasikan Release Tag ke portal e-learning kampus. |
-| Nafizza Azzahra | 2510501061 | Merancang arsitektur script modular, logika error handling, dan implementasi validasi parameter. |
-| Muhamad Rasya Alfajri | 2510501062 | Melakukan setup repository GitHub, cloning, dan manajemen branch. |
-| Feisha Azalia | 2510501063 | Menyusun dokumentasi teknis README.md dan Mengecek error pada source code. |
-
-## 10. Informasi Repository dan Rilis
+## 12. Informasi Repository dan Rilis
 - **Nama kelompok:** Kelompok 6
 - **Repository:** Tugas_Praktikum_SO_Kel_6
 - **Branch:** Main
