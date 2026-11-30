@@ -22,6 +22,8 @@ Sebelum menjalankan proyek, pastikan perangkat telah memiliki:
 - Docke Compose.
 - Git.
 
+**Catatan:** Pada perangkat yang memerlukan hak akses administrator untuk menjalankan Docker, tambahkan sudo sebelum perintah Docker.
+
 ## 4. Struktur Direktori
 
 ```text
@@ -69,6 +71,14 @@ Sistem menggunakan Docker volume untuk menyimpan arsip backup dan log agar tetap
 
 Folder sumber dipasang menggunakan bind mount read-only sehingga container hanya dapat membaca data sumber tanpa mengubah isinya.
 
+Lokasi penyimpanan di dalam container:
+
+| Data | Lokasi |
+|---|---|
+| Folder sumber | `/data/source` |
+| Arsip backup | `/data/backup` |
+| Log aktivitas | `/data/logs/backup_activity.log` |
+
 ## 6. Cara Menjalankan Backup dan Restore
 ### 6.1 Backup
 Backup dijalankan melalui script di dalam container dengan mode `backup`.
@@ -84,7 +94,7 @@ docker exec sysguard-backup sh -c 'ARCHIVE=$(ls -t /data/backup/*.tar.gz | head 
 ```
 Restore akan memeriksa checksum apabila file checksum tersedia. Jika checksum tidak sesuai, proses restore dihentikan.
 
-Periksa hasil pemulihan:
+Periksa hasil restore:
 ```bash
 docker exec sysguard-backup ls -lah /tmp/restore
 ```
@@ -126,17 +136,17 @@ Script pengujian akan memeriksa backup normal, validasi input, akses read-only, 
 
 Hasil pengujian akan disimpan di folder `evidence/.`
 
-### 7.5 Hasil Pengujian
-Berdasarkan pengujian yang telah dilakukan:
-- Backup normal berhasil menghasilkan arsip.
-- Validasi folder sumber dan jumlah argumen berjalan sesuai kondisi.
-- Penulisan pada bind mount read-only berhasil ditolak.
-- Arsip backup dapat dibaca
-- Arsip tetap tersedia setelah container dihentikan dan dijalankan kembali.
-- Pembatasan resource container berhasil diterapkan.
-- Statistik kontainer dan log aktivitas dapat diperiksa.
+**Catatan:** Script pengujian perlu memastikan pemanggilan script backup menggunakan mode `backup` agar sesuai dengan parameter pada `backup_ecommerce.sh`.
 
-Bukti pengujian tersedia pada folder `evidence/` dan dokumentasi tambahan pada `docs/JOBDESK2-container.md.`
+### 7.5 Hasil Pengujian
+Bukti pengujian tersedia pada folder `evidence/`, antara lain:
+
+- `01_build.log` – bukti proses build image.
+- `02_run.log` – bukti container dijalankan.
+- `04_monitoring.log` – bukti aktivitas monitoring.
+- `hasil_uji_final.log` – hasil pengujian.
+  
+Dokumentasi tambahan tersedia pada `docs/JOBDESK2-container.md`.
 
 ## 8. Cleanup
 Untuk menghentikan dan menghapus container serta network yang dibuat oleh Docker Compose:
@@ -154,7 +164,7 @@ docker compose down -v
 **Perhatian:** Perintah `docker compose down -v` akan menghapus data backup dan log yang tersimpan dalam named volume. Pastikan arsip yang masih diperlukan telah disalin atau tidak lagi dibutuhkan sebelum menjalankan perintah tersebut.
 
 
-## 8. Rollback dan Pemulihan Data
+## 9. Rollback dan Pemulihan Data
 Rollback dilakukan dengan memulihkan data dari arsip backup yang tersedia.
 
 Langkah-langkah pemulihan:
@@ -176,32 +186,6 @@ docker exec sysguard-backup ls -lah /tmp/restore
 
 Data hasil pemulihan ditempatkan pada direktori tujuan yang ditentukan. Sebelum mengganti data pada lokasi asli, pastikan hasil pemulihan sudah diperiksa agar tidak terjadi kehilangan data.
 
-## 9. Rollback dan Pemulihan Data
-
-Rollback dilakukan apabila data perlu dikembalikan menggunakan arsip backup yang tersedia.
-
-Langkah-langkah pemulihan:
-
-1. Periksa arsip backup yang tersedia.
-2. Pilih arsip yang akan digunakan.
-3. Jalankan proses restore.
-4. Pastikan checksum SHA-256 sesuai.
-5. Periksa data hasil pemulihan.
-
-Contoh pemulihan arsip terbaru:
-
-```bash
-docker exec sysguard-backup sh -c 'ARCHIVE=$(ls -t /data/backup/*.tar.gz | head -1); /opt/sysguard/backup_ecommerce.sh restore "$ARCHIVE" /tmp/restore'
-```
-
-Periksa hasil restore:
-
-```bash
-docker exec sysguard-backup ls -lah /tmp/restore
-```
-
-Data hasil pemulihan ditempatkan pada direktori tujuan yang ditentukan. Sebelum mengganti data pada lokasi asli, pastikan hasil pemulihan sudah diperiksa agar tidak terjadi kehilangan data.
-
 ## 10. Exit Code
 
 | Kode | Keterangan |
@@ -212,7 +196,7 @@ Data hasil pemulihan ditempatkan pada direktori tujuan yang ditentukan. Sebelum 
 | 3 | Gagal membuat folder tujuan |
 | 4 | Tidak memiliki izin menulis ke folder tujuan |
 | 5 | Proses backup atau ekstraksi gagal |
-| 6 | Penggunaan disk melebihi batas |
+| 6 | Pemeriksaan disk gagal atau penggunaan disk melebihi batas |
 | 7 | Layanan yang dibutuhkan tidak aktif atau tidak terdeteksi |
 | 8 | Verifikasi checksum gagal |
 | 9 | Verifikasi hasil restore gagal |
@@ -224,14 +208,14 @@ echo $?
 
 ## 11. Keamanan dan Keterbatasan
 
-### Keamanan
+### 11.1 Keamanan
 - Container berjalan menggunakan user non-root.
 - Folder sumber dipasang dalam mode read-only.
 - Container tidak menggunakan privileged mode.
 - Docker socket tidak dipasang ke dalam container.
 - Penggunaan CPU, memori, dan jumlah proses dibatasi.
 
-### Keterbatasan
+### 11.2 Keterbatasan
 - Backup masih dijalankan secara manual dan belum menggunakan penjadwalan otomatis.
 - Container tidak membuka port untuk akses SSH/SFTP.
 - Log container menggunakan zona waktu UTC.
@@ -239,5 +223,6 @@ echo $?
 
 ## 12. Informasi Repository dan Rilis
 - **Nama kelompok:** Kelompok 6
-- **Repository:** Tugas_Praktikum_SO_Kel_6
+- **Nama repository:** Tugas_Praktikum_SO_Kel_6
+- **Repository:** https://github.com/slasherx666/Tugas_Praktikum_SO_Kel_6
 - **Branch:** Main
