@@ -145,8 +145,6 @@ Bukti pengujian tersedia pada folder `evidence/`, antara lain:
 - `02_run.log` – bukti container dijalankan.
 - `04_monitoring.log` – bukti aktivitas monitoring.
 - `hasil_uji_final.log` – hasil pengujian.
-  
-Dokumentasi tambahan tersedia pada `docs/JOBDESK2-container.md`.
 
 ## 8. Cleanup
 Untuk menghentikan dan menghapus container serta network yang dibuat oleh Docker Compose:
